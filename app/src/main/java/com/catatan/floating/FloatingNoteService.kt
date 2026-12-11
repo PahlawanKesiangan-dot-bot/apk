@@ -14,6 +14,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
 import android.net.Uri
 import android.os.Build
@@ -39,6 +40,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -91,6 +94,10 @@ class FloatingNoteService : Service() {
     private lateinit var progress: ProgressBar
     private lateinit var tabNote: View
     private lateinit var tabWeb: View
+    private lateinit var tabDefault: View
+    private lateinit var defaultContainer: View
+    private lateinit var defaultPages: LinearLayout
+    private var defaultLoaded = false
     private var webLoaded = false
 
     /** true = panel sedang bisa menerima keyboard (aplikasi di bawah kehilangan fokus sementara) */
@@ -244,6 +251,10 @@ class FloatingNoteService : Service() {
         tabWeb = p.findViewById(R.id.tabWeb)
         tabNote.setOnClickListener { showNoteTab() }
         tabWeb.setOnClickListener { showWebTab() }
+        tabDefault = p.findViewById(R.id.tabDefault)
+        defaultContainer = p.findViewById(R.id.defaultContainer)
+        defaultPages = p.findViewById(R.id.defaultPages)
+        tabDefault.setOnClickListener { showDefaultTab() }
 
         setupWeb(p)
         panel = p
@@ -312,29 +323,58 @@ class FloatingNoteService : Service() {
         p.findViewById<View>(R.id.exShare).setOnClickListener { extract { exportShare(it) } }
     }
 
+    private fun selectTab(tab: View, content: View) {
+        if (typing) exitTypingMode()
+        for (t in listOf(tabNote, tabWeb, tabDefault)) t.isSelected = t === tab
+        for (c in listOf(noteText, webContainer, defaultContainer))
+            c.visibility = if (c === content) View.VISIBLE else View.GONE
+    }
+
     private fun showNoteTab() {
-        tabNote.isSelected = true; tabWeb.isSelected = false
-        noteText.visibility = View.VISIBLE
-        webContainer.visibility = View.GONE
+        selectTab(tabNote, noteText)
         status.text = "Tersimpan otomatis"
     }
 
+    private fun showDefaultTab() {
+        selectTab(tabDefault, defaultContainer)
+        ensureBigPanel()
+        status.text = "Daftar Soal · Topik 9 BJW 1"
+        if (defaultLoaded) return
+        defaultLoaded = true
+        val files = (assets.list("default") ?: emptyArray())
+            .sortedBy { it.substringAfter("hal_").substringBefore(".").toIntOrNull() ?: 0 }
+        val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
+        for (f in files) {
+            val bmp = assets.open("default/$f").use { BitmapFactory.decodeStream(it, null, opts) } ?: continue
+            val iv = ImageView(this).apply {
+                adjustViewBounds = true
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setImageBitmap(bmp)
+            }
+            defaultPages.addView(iv, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(6) })
+        }
+    }
+
     private fun showWebTab() {
-        tabNote.isSelected = false; tabWeb.isSelected = true
-        noteText.visibility = View.GONE
-        webContainer.visibility = View.VISIBLE
-        // Halaman web butuh ruang lebih: perbesar panel jika masih kecil
+        selectTab(tabWeb, webContainer)
+        ensureBigPanel()
+        if (!webLoaded) {
+            webLoaded = true
+            val last = prefs.getString(KEY_URL, null)
+            if (last != null) webView.loadUrl(last) else status.text = "Ketik alamat website lalu ketuk Buka"
+        }
+    }
+
+    /** Halaman web / soal butuh ruang lebih: perbesar panel jika masih kecil */
+    private fun ensureBigPanel() {
         val minW = dp(320); val minH = dp(460)
         if (panelParams.width < minW || panelParams.height < minH) {
             panelParams.width = max(panelParams.width, minW)
             panelParams.height = max(panelParams.height, minH)
             panel?.let { if (it.isAttachedToWindow) wm.updateViewLayout(it, panelParams) }
             savePanelGeometry()
-        }
-        if (!webLoaded) {
-            webLoaded = true
-            val last = prefs.getString(KEY_URL, null)
-            if (last != null) webView.loadUrl(last) else status.text = "Ketik alamat website lalu ketuk Buka"
         }
     }
 

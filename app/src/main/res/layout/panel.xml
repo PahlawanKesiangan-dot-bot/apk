@@ -26,11 +26,11 @@
                 android:layout_height="30dp"
                 android:background="@drawable/tab_bg"
                 android:gravity="center"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
                 android:text="📝 Catatan"
                 android:textColor="@color/note_text"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -40,11 +40,25 @@
                 android:layout_marginStart="4dp"
                 android:background="@drawable/tab_bg"
                 android:gravity="center"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
                 android:text="🌐 Web"
                 android:textColor="@color/note_text"
-                android:textSize="13sp"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tabDefault"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginStart="4dp"
+                android:background="@drawable/tab_bg"
+                android:gravity="center"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:text="DEFAULT"
+                android:textColor="@color/note_text"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <View
@@ -183,6 +197,21 @@
                     <TextView android:id="@+id/exShare" style="@style/ExportBtn" android:text="📤 Bagikan" />
                 </LinearLayout>
             </LinearLayout>
+
+            <!-- Tab DEFAULT: halaman soal, tata letak sama seperti PDF asli -->
+            <ScrollView
+                android:id="@+id/defaultContainer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="#FFFFFFFF"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/defaultPages"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </ScrollView>
         </FrameLayout>
 
         <TextView
