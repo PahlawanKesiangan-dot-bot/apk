@@ -6,26 +6,48 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
 import android.graphics.PixelFormat
+import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.MediaStore
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.EditText
+import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONArray
+import java.io.File
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -38,10 +60,21 @@ class FloatingNoteService : Service() {
         private const val NOTIF_ID = 1
         private const val PREFS = "notes"
         private const val KEY_NOTE = "note"
+        private const val KEY_URL = "last_url"
+
+        /** JS: ambil judul, alamat, dan semua teks yang terlihat di halaman. */
+        private const val EXTRACT_JS = """
+            (function() {
+              var t = document.body ? document.body.innerText : '';
+              return JSON.stringify({title: document.title || '', url: location.href, text: t || ''});
+            })();
+        """
     }
 
+    private data class PageText(val title: String, val url: String, val text: String)
+
     private lateinit var wm: WindowManager
-    private lateinit var prefs: android.content.SharedPreferences
+    private lateinit var prefs: SharedPreferences
     private val handler = Handler(Looper.getMainLooper())
 
     private var bubble: View? = null
@@ -50,6 +83,15 @@ class FloatingNoteService : Service() {
     private lateinit var panelParams: WindowManager.LayoutParams
     private lateinit var noteText: EditText
     private lateinit var status: TextView
+
+    // Tab web
+    private lateinit var webContainer: View
+    private lateinit var webView: WebView
+    private lateinit var urlField: EditText
+    private lateinit var progress: ProgressBar
+    private lateinit var tabNote: View
+    private lateinit var tabWeb: View
+    private var webLoaded = false
 
     /** true = panel sedang bisa menerima keyboard (aplikasi di bawah kehilangan fokus sementara) */
     private var typing = false
@@ -81,6 +123,7 @@ class FloatingNoteService : Service() {
         saveNote()
         bubble?.let { if (it.isAttachedToWindow) wm.removeView(it) }
         panel?.let { if (it.isAttachedToWindow) wm.removeView(it) }
+        if (::webView.isInitialized) webView.destroy()
         super.onDestroy()
     }
 
@@ -177,15 +220,18 @@ class FloatingNoteService : Service() {
             }
         })
 
-        // Ketuk area teks -> baru panel boleh menerima keyboard
+        // Ketuk kolom teks -> baru panel boleh menerima keyboard
         noteText.setOnTouchListener { _, e ->
-            if (e.actionMasked == MotionEvent.ACTION_UP && !typing) enterTypingMode()
+            if (e.actionMasked == MotionEvent.ACTION_UP && !typing) enterTypingMode(noteText)
             false
         }
 
         // Ketuk di luar / tombol Back -> fokus kembali ke aplikasi di bawah (mis. Brave)
         p.onOutsideTouch = { if (typing) exitTypingMode() }
-        p.onBackPressed = { exitTypingMode() }
+        p.onBackPressed = {
+            if (webContainer.visibility == View.VISIBLE && webView.canGoBack()) webView.goBack()
+            else exitTypingMode()
+        }
 
         p.findViewById<View>(R.id.header).setOnTouchListener(
             DragListener(panelParams, onClick = null) { savePanelGeometry() }
@@ -194,25 +240,232 @@ class FloatingNoteService : Service() {
         p.findViewById<View>(R.id.btnClose).setOnClickListener { stopSelf() }
         p.findViewById<View>(R.id.resizeHandle).setOnTouchListener(ResizeListener())
 
+        tabNote = p.findViewById(R.id.tabNote)
+        tabWeb = p.findViewById(R.id.tabWeb)
+        tabNote.setOnClickListener { showNoteTab() }
+        tabWeb.setOnClickListener { showWebTab() }
+
+        setupWeb(p)
         panel = p
+        showNoteTab()
     }
 
-    private fun enterTypingMode() {
+    // ---------------- Tab Web ----------------
+
+    @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
+    private fun setupWeb(p: View) {
+        webContainer = p.findViewById(R.id.webContainer)
+        webView = p.findViewById(R.id.webView)
+        urlField = p.findViewById(R.id.urlField)
+        progress = p.findViewById(R.id.progress)
+
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            builtInZoomControls = true
+            displayZoomControls = false
+        }
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val scheme = request.url.scheme ?: return false
+                return scheme != "http" && scheme != "https"   // abaikan intent://, tel:, dll.
+            }
+            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                urlField.setText(url)
+            }
+            override fun onPageFinished(view: WebView, url: String) {
+                urlField.setText(url)
+                prefs.edit().putString(KEY_URL, url).apply()
+                status.text = view.title ?: url
+            }
+        }
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView, newProgress: Int) {
+                progress.progress = newProgress
+                progress.visibility = if (newProgress < 100) View.VISIBLE else View.GONE
+            }
+        }
+        // Menyentuh halaman web membuat panel bisa difokus (untuk kolom isian di situs)
+        webView.setOnTouchListener { _, e ->
+            if (e.actionMasked == MotionEvent.ACTION_UP && !typing) enterTypingMode(null)
+            false
+        }
+
+        urlField.setOnTouchListener { _, e ->
+            if (e.actionMasked == MotionEvent.ACTION_UP && !typing) enterTypingMode(urlField)
+            false
+        }
+        urlField.setOnEditorActionListener { _, actionId, event ->
+            val enter = event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN
+            if (actionId == EditorInfo.IME_ACTION_GO || enter) { openUrl(); true } else false
+        }
+        p.findViewById<View>(R.id.btnGo).setOnClickListener { openUrl() }
+        p.findViewById<View>(R.id.btnBack).setOnClickListener {
+            if (webView.canGoBack()) webView.goBack()
+        }
+
+        p.findViewById<View>(R.id.exNote).setOnClickListener { extract { exportToNote(it) } }
+        p.findViewById<View>(R.id.exCopy).setOnClickListener { extract { exportToClipboard(it) } }
+        p.findViewById<View>(R.id.exSave).setOnClickListener { extract { exportToFile(it) } }
+        p.findViewById<View>(R.id.exShare).setOnClickListener { extract { exportShare(it) } }
+    }
+
+    private fun showNoteTab() {
+        tabNote.isSelected = true; tabWeb.isSelected = false
+        noteText.visibility = View.VISIBLE
+        webContainer.visibility = View.GONE
+        status.text = "Tersimpan otomatis"
+    }
+
+    private fun showWebTab() {
+        tabNote.isSelected = false; tabWeb.isSelected = true
+        noteText.visibility = View.GONE
+        webContainer.visibility = View.VISIBLE
+        // Halaman web butuh ruang lebih: perbesar panel jika masih kecil
+        val minW = dp(320); val minH = dp(460)
+        if (panelParams.width < minW || panelParams.height < minH) {
+            panelParams.width = max(panelParams.width, minW)
+            panelParams.height = max(panelParams.height, minH)
+            panel?.let { if (it.isAttachedToWindow) wm.updateViewLayout(it, panelParams) }
+            savePanelGeometry()
+        }
+        if (!webLoaded) {
+            webLoaded = true
+            val last = prefs.getString(KEY_URL, null)
+            if (last != null) webView.loadUrl(last) else status.text = "Ketik alamat website lalu ketuk Buka"
+        }
+    }
+
+    private fun openUrl() {
+        val input = urlField.text.toString().trim()
+        if (input.isEmpty()) return
+        val url = when {
+            input.startsWith("http://") || input.startsWith("https://") -> input
+            !input.contains(' ') && input.contains('.') -> "https://$input"
+            else -> "https://www.google.com/search?q=" + URLEncoder.encode(input, "UTF-8")
+        }
+        webView.loadUrl(url)
+        webView.requestFocus()
+        hideKeyboard()
+    }
+
+    /** Jalankan JS untuk mengambil semua teks halaman, lalu teruskan hasilnya. */
+    private fun extract(then: (PageText) -> Unit) {
+        if (webView.url.isNullOrEmpty()) {
+            toast("Buka sebuah website dulu"); return
+        }
+        status.text = "Mengambil teks…"
+        webView.evaluateJavascript(EXTRACT_JS) { raw ->
+            try {
+                // Hasil evaluateJavascript berupa string JSON; buka dua lapis
+                val json = JSONArray("[$raw]").getString(0)
+                val o = org.json.JSONObject(json)
+                val page = PageText(
+                    o.optString("title"), o.optString("url"),
+                    o.optString("text").replace(Regex("\n{3,}"), "\n\n").trim()
+                )
+                if (page.text.isEmpty()) { toast("Tidak ada teks di halaman ini"); status.text = ""; return@evaluateJavascript }
+                then(page)
+            } catch (e: Exception) {
+                toast("Gagal mengambil teks: ${e.message}")
+                status.text = ""
+            }
+        }
+    }
+
+    private fun formatPage(p: PageText) = buildString {
+        if (p.title.isNotEmpty()) append(p.title).append('\n')
+        append(p.url).append("\n\n")
+        append(p.text)
+    }
+
+    private fun exportToNote(p: PageText) {
+        val current = noteText.text.toString()
+        val block = "──── ${p.title.ifEmpty { p.url }} ────\n${formatPage(p)}\n"
+        noteText.setText(if (current.isBlank()) block else "$current\n\n$block")
+        saveNote()
+        showNoteTab()
+        noteText.setSelection(noteText.text.length)
+        toast("Teks halaman ditambahkan ke catatan (${p.text.length} karakter)")
+    }
+
+    private fun exportToClipboard(p: PageText) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText(p.title, formatPage(p)))
+        status.text = "Disalin ke clipboard (${p.text.length} karakter)"
+        if (Build.VERSION.SDK_INT < 33) toast("Teks disalin")
+    }
+
+    private fun exportToFile(p: PageText) {
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val base = p.title.ifEmpty { Uri.parse(p.url).host ?: "halaman" }
+            .replace(Regex("[^\\p{L}\\p{N} ._-]"), "").trim().take(60).ifEmpty { "halaman" }
+        val name = "$base $stamp.txt"
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, name)
+                    put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/CatatanMelayang")
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("tidak bisa membuat file")
+                contentResolver.openOutputStream(uri)!!.use { it.write(formatPage(p).toByteArray()) }
+                toast("Tersimpan: Download/CatatanMelayang/$name")
+            } else {
+                val dir = File(getExternalFilesDir(null), "ekspor").apply { mkdirs() }
+                val f = File(dir, name)
+                f.writeText(formatPage(p))
+                toast("Tersimpan: ${f.absolutePath}")
+            }
+            status.text = "File .txt tersimpan"
+        } catch (e: Exception) {
+            toast("Gagal menyimpan: ${e.message}")
+        }
+    }
+
+    private fun exportShare(p: PageText) {
+        if (typing) exitTypingMode()
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, p.title)
+            putExtra(Intent.EXTRA_TEXT, formatPage(p))
+        }
+        startActivity(Intent.createChooser(send, "Bagikan teks halaman")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        showBubble()   // kecilkan panel supaya layar berbagi terlihat
+    }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+    // ---------------- Fokus & keyboard ----------------
+
+    private fun enterTypingMode(field: EditText?) {
         typing = true
         panelParams.flags = panelParams.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
-        panel?.let { wm.updateViewLayout(it, panelParams) }
-        handler.postDelayed({
-            noteText.requestFocus()
-            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
-                .showSoftInput(noteText, InputMethodManager.SHOW_IMPLICIT)
-        }, 80)
+        panel?.let { if (it.isAttachedToWindow) wm.updateViewLayout(it, panelParams) }
+        if (field != null) {
+            handler.postDelayed({
+                field.requestFocus()
+                (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+                    .showSoftInput(field, InputMethodManager.SHOW_IMPLICIT)
+            }, 80)
+        }
+    }
+
+    private fun hideKeyboard() {
+        val token = panel?.windowToken ?: return
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+            .hideSoftInputFromWindow(token, 0)
     }
 
     private fun exitTypingMode() {
         typing = false
-        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
-            .hideSoftInputFromWindow(noteText.windowToken, 0)
+        hideKeyboard()
         noteText.clearFocus()
+        if (::urlField.isInitialized) urlField.clearFocus()
         panelParams.flags = panelParams.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
         panel?.let { if (it.isAttachedToWindow) wm.updateViewLayout(it, panelParams) }
         saveNote()
@@ -236,7 +489,7 @@ class FloatingNoteService : Service() {
     private fun saveNote() {
         if (!::noteText.isInitialized) return
         prefs.edit().putString(KEY_NOTE, noteText.text.toString()).apply()
-        status.text = "Tersimpan otomatis"
+        if (noteText.visibility == View.VISIBLE) status.text = "Tersimpan otomatis"
     }
 
     private fun savePanelGeometry() {

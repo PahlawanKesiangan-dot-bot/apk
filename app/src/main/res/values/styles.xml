@@ -1,0 +1,13 @@
+<resources>
+    <style name="ExportBtn">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">32dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginEnd">4dp</item>
+        <item name="android:background">@drawable/small_btn_bg</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/note_text</item>
+        <item name="android:textSize">11sp</item>
+    </style>
+</resources>

@@ -23,3 +23,11 @@ Buka folder ini → tunggu Gradle sync → Build > Build APK(s).
 2. "Tampilkan catatan melayang" → muncul gelembung 📝.
 3. Ketuk gelembung untuk membuka catatan; geser lewat header; ubah ukuran dari pojok ◢;
    tombol — untuk mengecilkan, ✕ untuk menutup.
+
+## Tab Web: lihat website & ekspor teks
+1. Di panel, ketuk tab **🌐 Web**, ketik alamat (atau kata kunci untuk dicari di Google), ketuk **Buka**.
+2. Ekspor semua teks halaman lewat tombol di bawah:
+   - **➕ Catatan** — ditambahkan ke catatan
+   - **📋 Salin** — ke clipboard
+   - **💾 .txt** — disimpan di `Download/CatatanMelayang/`
+   - **📤 Bagikan** — kirim ke aplikasi lain

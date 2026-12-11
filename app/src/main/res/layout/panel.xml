@@ -9,6 +9,7 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
+        <!-- Header: tab + tombol, juga pegangan untuk menggeser -->
         <LinearLayout
             android:id="@+id/header"
             android:layout_width="match_parent"
@@ -16,18 +17,40 @@
             android:background="@drawable/header_bg"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="12dp"
+            android:paddingStart="6dp"
             android:paddingEnd="4dp">
 
             <TextView
-                android:id="@+id/title"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:id="@+id/tabNote"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:background="@drawable/tab_bg"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
                 android:text="📝 Catatan"
                 android:textColor="@color/note_text"
-                android:textSize="14sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tabWeb"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginStart="4dp"
+                android:background="@drawable/tab_bg"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="🌐 Web"
+                android:textColor="@color/note_text"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
 
             <TextView
                 android:id="@+id/btnMinimize"
@@ -48,27 +71,128 @@
                 android:textSize="18sp" />
         </LinearLayout>
 
-        <EditText
-            android:id="@+id/noteText"
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
-            android:background="@android:color/transparent"
-            android:gravity="top|start"
-            android:hint="Tulis catatan di sini…"
-            android:imeOptions="flagNoExtractUi"
-            android:inputType="textMultiLine|textCapSentences"
-            android:padding="12dp"
-            android:textColor="@color/note_text"
-            android:textColorHint="#88000000"
-            android:textSize="15sp" />
+            android:layout_weight="1">
+
+            <!-- Tab Catatan -->
+            <EditText
+                android:id="@+id/noteText"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@android:color/transparent"
+                android:gravity="top|start"
+                android:hint="Tulis catatan di sini…"
+                android:imeOptions="flagNoExtractUi"
+                android:inputType="textMultiLine|textCapSentences"
+                android:padding="12dp"
+                android:textColor="@color/note_text"
+                android:textColorHint="#88000000"
+                android:textSize="15sp" />
+
+            <!-- Tab Web -->
+            <LinearLayout
+                android:id="@+id/webContainer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="6dp">
+
+                    <TextView
+                        android:id="@+id/btnBack"
+                        android:layout_width="32dp"
+                        android:layout_height="36dp"
+                        android:gravity="center"
+                        android:text="←"
+                        android:textColor="@color/note_text"
+                        android:textSize="18sp" />
+
+                    <EditText
+                        android:id="@+id/urlField"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/field_bg"
+                        android:hint="Ketik alamat atau kata kunci"
+                        android:imeOptions="actionGo|flagNoExtractUi"
+                        android:inputType="textUri"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:singleLine="true"
+                        android:textColor="@color/note_text"
+                        android:textColorHint="#88000000"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/btnGo"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/btn_bg"
+                        android:gravity="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="Buka"
+                        android:textColor="@color/note_text"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <ProgressBar
+                    android:id="@+id/progress"
+                    style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="3dp"
+                    android:max="100"
+                    android:visibility="gone" />
+
+                <WebView
+                    android:id="@+id/webView"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="8dp"
+                    android:paddingTop="4dp"
+                    android:text="Ekspor semua teks halaman:"
+                    android:textColor="#99000000"
+                    android:textSize="11sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="30dp"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="2dp">
+
+                    <TextView android:id="@+id/exNote" style="@style/ExportBtn" android:text="➕ Catatan" />
+                    <TextView android:id="@+id/exCopy" style="@style/ExportBtn" android:text="📋 Salin" />
+                    <TextView android:id="@+id/exSave" style="@style/ExportBtn" android:text="💾 .txt" />
+                    <TextView android:id="@+id/exShare" style="@style/ExportBtn" android:text="📤 Bagikan" />
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
 
         <TextView
             android:id="@+id/status"
             android:layout_width="match_parent"
             android:layout_height="22dp"
+            android:ellipsize="end"
             android:paddingStart="12dp"
             android:paddingEnd="28dp"
+            android:singleLine="true"
             android:textColor="#88000000"
             android:textSize="11sp" />
     </LinearLayout>
