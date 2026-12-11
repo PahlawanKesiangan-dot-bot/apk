@@ -1,0 +1,6 @@
+<resources>
+    <color name="note_bg">#FFFFF6C7</color>
+    <color name="note_header">#FFFFE27A</color>
+    <color name="note_text">#FF2B2B2B</color>
+    <color name="accent">#FFF5B700</color>
+</resources>

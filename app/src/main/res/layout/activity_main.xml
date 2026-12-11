@@ -1,0 +1,68 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/note_bg">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="32dp"
+            android:text="📝 Catatan Melayang"
+            android:textColor="@color/note_text"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:lineSpacingExtra="4dp"
+            android:text="Catatan kecil yang melayang di atas aplikasi lain (misalnya Brave). Aplikasi di bawahnya tetap aktif: kamu bisa scroll dan mengetik di sana. Ketuk area catatan untuk menulis; ketuk di luar catatan untuk kembali ke aplikasi di bawahnya."
+            android:textColor="@color/note_text"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/permStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:textColor="@color/note_text"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/btnPermission"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/btn_bg"
+            android:text="1. Izinkan tampil di atas aplikasi lain"
+            android:textAllCaps="false"
+            android:textColor="@color/note_text" />
+
+        <Button
+            android:id="@+id/btnStart"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/btn_bg"
+            android:text="2. Tampilkan catatan melayang"
+            android:textAllCaps="false"
+            android:textColor="@color/note_text" />
+
+        <Button
+            android:id="@+id/btnStop"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/btn_bg"
+            android:text="Sembunyikan catatan"
+            android:textAllCaps="false"
+            android:textColor="@color/note_text" />
+    </LinearLayout>
+</ScrollView>
